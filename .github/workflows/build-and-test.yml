@@ -127,6 +127,18 @@ jobs:
         if: matrix.platform == 'macos'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
+      - name: Cache Cargo registry and workspace build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            agent/target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('agent/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
       - name: Run Cargo workspace tests
         run: cargo test --manifest-path agent/Cargo.toml --workspace
 
@@ -387,9 +399,9 @@ jobs:
           docker run --rm -v "${SCAN_DIR}:/scan:ro" -v "${CACHE_DIR}:/root/.cache/trivy" ghcr.io/aquasecurity/trivy:latest image \
             --scanners vuln --ignore-unfixed --severity CRITICAL,HIGH --exit-code 1 --format table --input /scan/swm-db.tar
 
-          echo "=== Trivy Fixable Gate (CRITICAL): ${APP_IMAGE} ==="
+          echo "=== Trivy Fixable Gate (CRITICAL/HIGH): ${APP_IMAGE} ==="
           docker run --rm -v "${SCAN_DIR}:/scan:ro" -v "${CACHE_DIR}:/root/.cache/trivy" ghcr.io/aquasecurity/trivy:latest image \
-            --scanners vuln --ignore-unfixed --severity CRITICAL --exit-code 1 --format table --input /scan/swm-app.tar
+            --scanners vuln --ignore-unfixed --severity CRITICAL,HIGH --exit-code 1 --format table --input /scan/swm-app.tar
 
           rm -rf "${SCAN_DIR}"
 

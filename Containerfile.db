@@ -15,8 +15,9 @@ RUN set -eux; \
     apk update; \
     apk upgrade --no-cache; \
     apk add --no-cache su-exec; \
-    rm -f /usr/local/bin/gosu /usr/local/bin/su-exec; \
-    ln -svf /sbin/su-exec /usr/local/bin/gosu; \
-    ln -svf /sbin/su-exec /usr/local/bin/su-exec; \
-    gosu nobody true; \
+    rm -f /usr/local/bin/gosu; \
+    sed -i 's/exec gosu postgres/exec su-exec postgres/g' /usr/local/bin/docker-entrypoint.sh; \
+    grep -q 'exec su-exec postgres' /usr/local/bin/docker-entrypoint.sh; \
+    ! grep -q 'gosu' /usr/local/bin/docker-entrypoint.sh; \
+    su-exec nobody true; \
     rm -rf /var/cache/apk/*
