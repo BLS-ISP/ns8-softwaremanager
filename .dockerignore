@@ -1,0 +1,12 @@
+.git
+.pytest_cache
+**/__pycache__
+**/*.pyc
+**/node_modules
+agent/target
+server/data
+web/dist
+ui/dist
+agent/crates/swm-center/ui/dist
+dist
+*.log

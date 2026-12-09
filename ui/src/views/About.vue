@@ -51,7 +51,7 @@
                 v-if="loading.version"
                 class="version-skeleton"
               />
-              <span v-else>{{ version || "1.2.1" }}</span>
+              <span v-else>{{ version || "1.2.2" }}</span>
             </section>
 
             <section v-if="app.categories && app.categories.length">

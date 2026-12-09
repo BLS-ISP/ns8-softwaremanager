@@ -3,6 +3,19 @@
 Alle relevanten Änderungen an **NS8-SoftwareManager** werden in dieser Datei dokumentiert.
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/) und [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.2.2] - 2026-12-09
+
+### Security
+- **Gehärtetes App-Container-Image auf Debian 13 (Trixie) (`Containerfile.app`):**
+  - Migration des Laufzeit-Basis-Images von Debian 12 (`python:3.12-slim` / Bookworm) auf **Debian 13 (`docker.io/library/python:3.12-slim-trixie`)** inkl. `apt-get update && apt-get upgrade -y`, wodurch die Bookworm-CRITICALs (`CVE-2023-45853`, `CVE-2025-7458`) sowie sämtliche fixbaren Debian-12-HIGH-Schwachstellen behoben werden.
+  - Isolierter Multi-Stage-Build mit dediziertem Python-Virtualenv (`/opt/venv`) ohne Test-Abhängigkeiten (`pytest`) und vollständiger Entfernung von `pip`, `wheel`, `setuptools` und `ensurepip` aus dem finalen Laufzeit-Image (`USER swm`).
+- **Gehärtetes PostgreSQL-16-Datenbank-Image ohne Go-Runtime (`Containerfile.db`, `ghcr.io/bls-isp/softwaremanager-db`):**
+  - Eigenes gehärtetes Datenbank-Image auf Basis von `docker.io/library/postgres:16-alpine` mit aktuellem `apk upgrade --no-cache` und Ersatz des verwundbaren Go-1.24.6-Binaries `/usr/local/bin/gosu` (`CVE-2025-68121` CRITICAL + 25 HIGH Go-stdlib-CVEs) durch Alpines natives, reines C-Werkzeug `/sbin/su-exec` (Drop-in-kompatibel zu `docker-entrypoint.sh`).
+  - Bewahrt **100 % In-Place-Kompatibilität** zu bestehenden PostgreSQL-16-Volumes (`swm-db-data`) sowie `pg_dump`/Restic-Backup und Restore ohne Datenmigration.
+- **Automatisierter CI-Sicherheits- & Upgrade-Gate (`.github/workflows/build-and-test.yml`, `imageroot/update-module.d/20pull_images`):**
+  - Automatische Migration bestehender NS8-Instanzen beim Modul-Update (`update-module.d/20pull_images`) von `docker.io/library/postgres:16-alpine` auf `ghcr.io/bls-isp/softwaremanager-db:<version>` (`SOFTWAREMANAGER_DB_IMAGE` + `agent.dump_env()`).
+  - Neuer CI-Verifikationsschritt testet vor jedem GHCR-Push ein reales PostgreSQL-16-In-Place-Upgrade inkl. `pg_dump`, prüft die gehärtete FastAPI-Laufzeitumgebung und führt automatisierte Trivy-CVE-Scans für beide Container-Images aus.
+
 ## [1.2.1] - 2026-12-09
 
 ### Added

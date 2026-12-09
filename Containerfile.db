@@ -1,0 +1,22 @@
+# ==============================================================================
+# Hardened PostgreSQL 16 Database Image for NS8-SoftwareManager
+#   Replaces Go 1.24.6 gosu binary (CVE-2025-68121 + 25 HIGH Go stdlib CVEs)
+#   with Alpine's native C su-exec (drop-in compatible with docker-entrypoint.sh)
+#   while preserving 100% PostgreSQL 16 on-disk swm-db-data compatibility.
+# ==============================================================================
+FROM docker.io/library/postgres:16-alpine
+
+LABEL org.opencontainers.image.source="https://github.com/BLS-ISP/ns8-softwaremanager" \
+      org.opencontainers.image.description="Hardened PostgreSQL 16 (Alpine + native C su-exec) for NS8-SoftwareManager" \
+      org.opencontainers.image.vendor="BLS-ISP" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later"
+
+RUN set -eux; \
+    apk update; \
+    apk upgrade --no-cache; \
+    apk add --no-cache su-exec; \
+    rm -f /usr/local/bin/gosu /usr/local/bin/su-exec; \
+    ln -svf /sbin/su-exec /usr/local/bin/gosu; \
+    ln -svf /sbin/su-exec /usr/local/bin/su-exec; \
+    gosu nobody true; \
+    rm -rf /var/cache/apk/*

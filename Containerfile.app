@@ -1,7 +1,7 @@
 # ==============================================================================
 # Stage 1: Build Vue 3 Admin Web Console & Software Center Desktop UI Assets
 # ==============================================================================
-FROM docker.io/library/node:20-alpine AS web-builder
+FROM docker.io/library/node:22-alpine AS web-builder
 
 WORKDIR /web
 COPY web/package*.json ./
@@ -19,7 +19,7 @@ RUN npm run build
 # Stage 2: Build Linux Rust Workspace Binaries (swm-agent & swm-center)
 #   Copies /center-ui/dist BEFORE cargo build so swm-center embeds fresh UI!
 # ==============================================================================
-FROM docker.io/library/rust:1-bookworm AS agent-builder
+FROM docker.io/library/rust:1-trixie AS agent-builder
 
 WORKDIR /src/agent
 COPY agent/ ./
@@ -41,24 +41,52 @@ RUN mkdir -p /out/linux /out/linux-amd64 /out/windows && \
     cp -r /src/agent/crates/swm-center/ui/dist /out/linux-amd64/swm-center-ui
 
 # ==============================================================================
-# Stage 3: FastAPI Management Server Runtime Image
+# Stage 3: Build Isolated Python Virtualenv (Debian 13 Trixie)
+#   Excludes test-only pytest packages and strips pip/wheel from runtime venv.
 # ==============================================================================
-FROM docker.io/library/python:3.12-slim-bookworm
+FROM docker.io/library/python:3.12-slim-trixie AS python-builder
+
+COPY server/requirements.txt /tmp/requirements.txt
+RUN python -m venv /opt/venv && \
+    /opt/venv/bin/pip install --no-cache-dir --upgrade pip && \
+    grep -viE '^\s*pytest' /tmp/requirements.txt > /tmp/requirements-runtime.txt && \
+    /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements-runtime.txt && \
+    rm -rf /opt/venv/lib/python3.12/site-packages/pip* \
+           /opt/venv/lib/python3.12/site-packages/wheel* \
+           /opt/venv/lib/python3.12/site-packages/setuptools* \
+           /opt/venv/bin/pip* \
+           /tmp/requirements.txt /tmp/requirements-runtime.txt
+
+# ==============================================================================
+# Stage 4: Hardened FastAPI Management Server Runtime Image (Debian 13 Trixie)
+# ==============================================================================
+FROM docker.io/library/python:3.12-slim-trixie
 
 LABEL org.opencontainers.image.source="https://github.com/BLS-ISP/ns8-softwaremanager" \
-      org.opencontainers.image.description="FastAPI Server, Admin Web Console & Client Binaries for NS8-SoftwareManager"
+      org.opencontainers.image.description="FastAPI Server, Admin Web Console & Client Binaries for NS8-SoftwareManager (Debian 13 Trixie)" \
+      org.opencontainers.image.vendor="BLS-ISP" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:${PATH}" \
     DATA_DIR=/data \
     WEB_DIST_DIR=/app/web/dist \
     STATIC_AGENTS_DIR=/app/agents
 
+RUN apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
+    apt-get autoremove -y && \
+    rm -rf /var/lib/apt/lists/* \
+           /usr/local/lib/python3.12/site-packages/pip* \
+           /usr/local/lib/python3.12/site-packages/wheel* \
+           /usr/local/lib/python3.12/site-packages/setuptools* \
+           /usr/local/lib/python3.12/ensurepip \
+           /usr/local/bin/pip*
+
 WORKDIR /app/server
 
-COPY server/requirements.txt /app/server/requirements.txt
-RUN pip install --no-cache-dir -r /app/server/requirements.txt
-
+COPY --from=python-builder /opt/venv /opt/venv
 COPY server/ /app/server/
 COPY --from=web-builder /web/dist /app/web/dist
 COPY --from=agent-builder /out/ /app/agents/

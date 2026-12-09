@@ -12,8 +12,10 @@ if os.path.exists("agent.env"):
         agent_env = {}
 
 postgres_image = (
-    agent_env.get("POSTGRES_IMAGE")
-    or os.environ.get("POSTGRES_IMAGE", "docker.io/library/postgres:16-alpine")
+    agent_env.get("SOFTWAREMANAGER_DB_IMAGE")
+    or os.environ.get("SOFTWAREMANAGER_DB_IMAGE")
+    or agent_env.get("POSTGRES_IMAGE")
+    or os.environ.get("POSTGRES_IMAGE", "ghcr.io/bls-isp/softwaremanager-db:latest")
 )
 swm_app_image = (
     agent_env.get("SOFTWAREMANAGER_APP_IMAGE")

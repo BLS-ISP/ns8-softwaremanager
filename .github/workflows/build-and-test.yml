@@ -45,6 +45,8 @@ jobs:
                   pathlib.Path('build-images.sh'),
                   pathlib.Path('Containerfile'),
                   pathlib.Path('Containerfile.app'),
+                  pathlib.Path('Containerfile.db'),
+                  pathlib.Path('.dockerignore'),
                   pathlib.Path('.github/workflows/build-and-test.yml'),
               ]
           )
@@ -246,30 +248,165 @@ jobs:
             printf '%s\n' "${GHCR_TOKEN}" | podman login ghcr.io -u "${GHCR_USER}" --password-stdin
           fi
 
-      - name: Build NS8 images on pull requests (no push)
-        if: github.event_name == 'pull_request'
-        env:
-          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
-          IMAGETAG: ${{ github.sha }}
-        run: bash ./build-images.sh
-
-      - name: Build & push NS8 images to GHCR on branch push
-        if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
-        env:
-          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
-          IMAGETAG: ${{ github.ref_name }}
-          TAG_LATEST: "1"
-        run: PUSH=1 bash ./build-images.sh
-
-      - name: Build & push NS8 images to GHCR on version tag
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+      - name: Resolve image tag and repository base
+        id: imgmeta
         env:
           GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
           RAW_REF_NAME: ${{ github.ref_name }}
-          TAG_LATEST: "1"
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_SHA: ${{ github.sha }}
         run: |
-          SEMVER_TAG="${RAW_REF_NAME#v}"
-          IMAGETAG="${SEMVER_TAG}" PUSH=1 bash ./build-images.sh
+          REPOBASE="$(printf 'ghcr.io/%s' "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            IMAGETAG="${GITHUB_SHA}"
+            TAG_LATEST="0"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            IMAGETAG="${RAW_REF_NAME#v}"
+            TAG_LATEST="1"
+          else
+            IMAGETAG="${RAW_REF_NAME}"
+            TAG_LATEST="1"
+          fi
+          echo "REPOBASE=${REPOBASE}" >> "${GITHUB_ENV}"
+          echo "IMAGETAG=${IMAGETAG}" >> "${GITHUB_ENV}"
+          echo "TAG_LATEST=${TAG_LATEST}" >> "${GITHUB_ENV}"
+          echo "DB_IMAGE=${REPOBASE}/softwaremanager-db:${IMAGETAG}" >> "${GITHUB_ENV}"
+          echo "APP_IMAGE=${REPOBASE}/softwaremanager-app:${IMAGETAG}" >> "${GITHUB_ENV}"
+          echo "MODULE_IMAGE=${REPOBASE}/softwaremanager:${IMAGETAG}" >> "${GITHUB_ENV}"
+
+      - name: Build NS8 rootless images (DB, App & Module)
+        id: build_images
+        run: PUSH=0 bash ./build-images.sh
+
+      - name: Verify PG 16 in-place upgrade, pg_dump & FastAPI runtime smoke test
+        run: |
+          if command -v podman >/dev/null 2>&1; then
+            ENGINE="podman"
+          else
+            ENGINE="docker"
+          fi
+
+          echo "=== 1. Verifying PostgreSQL 16 in-place upgrade & pg_dump compatibility ==="
+          "${ENGINE}" rm -f swm-pg-old swm-pg-new >/dev/null 2>&1 || true
+          "${ENGINE}" volume rm -f swm-pg16-upgrade-test >/dev/null 2>&1 || true
+          "${ENGINE}" volume create swm-pg16-upgrade-test >/dev/null
+
+          "${ENGINE}" run -d --name swm-pg-old \
+            -e POSTGRES_USER=swm -e POSTGRES_DB=swm -e POSTGRES_PASSWORD=testpass \
+            -e PGDATA=/var/lib/postgresql/data/pgdata \
+            -v swm-pg16-upgrade-test:/var/lib/postgresql/data \
+            docker.io/library/postgres:16-alpine
+          for _ in $(seq 1 45); do
+            if "${ENGINE}" exec swm-pg-old psql -U swm -d swm -c "SELECT 1" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          "${ENGINE}" exec swm-pg-old psql -U swm -d swm -c \
+            "CREATE TABLE upgrade_check(id int primary key, note text); INSERT INTO upgrade_check VALUES (1, 'preserved-across-pg16-hardening');"
+          "${ENGINE}" stop swm-pg-old
+          "${ENGINE}" rm swm-pg-old
+
+          "${ENGINE}" run -d --name swm-pg-new \
+            -e POSTGRES_USER=swm -e POSTGRES_DB=swm -e POSTGRES_PASSWORD=testpass \
+            -e PGDATA=/var/lib/postgresql/data/pgdata \
+            -v swm-pg16-upgrade-test:/var/lib/postgresql/data \
+            "${DB_IMAGE}"
+          for _ in $(seq 1 45); do
+            if "${ENGINE}" exec swm-pg-new psql -U swm -d swm -c "SELECT 1" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          "${ENGINE}" exec swm-pg-new pg_isready -U swm -d swm
+          ROW=$("${ENGINE}" exec swm-pg-new psql -U swm -d swm -tAc "SELECT note FROM upgrade_check WHERE id=1;")
+          echo "In-place upgraded PG 16 row: ${ROW}"
+          test "${ROW}" = "preserved-across-pg16-hardening"
+          "${ENGINE}" exec swm-pg-new pg_dump -U swm swm | grep -q "preserved-across-pg16-hardening"
+          "${ENGINE}" rm -f swm-pg-new
+          "${ENGINE}" volume rm swm-pg16-upgrade-test
+          echo "PostgreSQL 16 in-place upgrade + pg_isready + pg_dump PASSED!"
+
+          echo "=== 2. Verifying hardened FastAPI runtime (non-root swm, no pip/ensurepip) ==="
+          "${ENGINE}" run --rm --entrypoint /bin/sh "${APP_IMAGE}" -c '
+            set -eu
+            if command -v pip >/dev/null 2>&1 || command -v pip3 >/dev/null 2>&1; then
+              echo "ERROR: pip still present in runtime image!" >&2
+              exit 1
+            fi
+            test ! -d /usr/local/lib/python3.12/ensurepip
+            test "$(id -un)" = "swm"
+            python -c "import app.main, fastapi, asyncpg, cryptography, jwt, ldap3; print(\"FastAPI runtime OK\")"
+          '
+
+      - name: Run Trivy CVE security scan on DB and App images
+        run: |
+          if command -v podman >/dev/null 2>&1; then
+            ENGINE="podman"
+          else
+            ENGINE="docker"
+          fi
+          SCAN_DIR="${RUNNER_TEMP}/trivy-scan"
+          CACHE_DIR="${RUNNER_TEMP}/trivy-cache"
+          mkdir -p "${SCAN_DIR}" "${CACHE_DIR}"
+          "${ENGINE}" save -o "${SCAN_DIR}/swm-db.tar" "${DB_IMAGE}"
+          "${ENGINE}" save -o "${SCAN_DIR}/swm-app.tar" "${APP_IMAGE}"
+
+          echo "=== Trivy Full JSON Scan: ${DB_IMAGE} ==="
+          docker run --rm -v "${SCAN_DIR}:/scan" -v "${CACHE_DIR}:/root/.cache/trivy" ghcr.io/aquasecurity/trivy:latest image \
+            --scanners vuln --format json -o /scan/db-trivy.json --input /scan/swm-db.tar
+          echo "=== Trivy Full JSON Scan: ${APP_IMAGE} ==="
+          docker run --rm -v "${SCAN_DIR}:/scan" -v "${CACHE_DIR}:/root/.cache/trivy" ghcr.io/aquasecurity/trivy:latest image \
+            --scanners vuln --format json -o /scan/app-trivy.json --input /scan/swm-app.tar
+
+          python3 - "${SCAN_DIR}/db-trivy.json" "${SCAN_DIR}/app-trivy.json" <<'PYEOF'
+          import json, sys
+          for path in sys.argv[1:]:
+              data = json.load(open(path, encoding="utf-8"))
+              counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "UNKNOWN": 0}
+              fixable = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "UNKNOWN": 0}
+              crit_high = []
+              for res in data.get("Results") or []:
+                  for v in res.get("Vulnerabilities") or []:
+                      sev = v.get("Severity", "UNKNOWN")
+                      counts[sev] = counts.get(sev, 0) + 1
+                      fixed = bool((v.get("FixedVersion") or "").strip())
+                      if fixed:
+                          fixable[sev] = fixable.get(sev, 0) + 1
+                      if sev in ("CRITICAL", "HIGH"):
+                          crit_high.append((sev, v.get("VulnerabilityID"), v.get("PkgName"), v.get("InstalledVersion"), v.get("FixedVersion") or "UNFIXED"))
+              print(f"=== SUMMARY {path} ({data.get('ArtifactName')}) ===")
+              print(f"  ALL    : CRITICAL={counts['CRITICAL']} HIGH={counts['HIGH']} MEDIUM={counts['MEDIUM']} LOW={counts['LOW']} TOTAL={sum(counts.values())}")
+              print(f"  FIXABLE: CRITICAL={fixable['CRITICAL']} HIGH={fixable['HIGH']} MEDIUM={fixable['MEDIUM']} LOW={fixable['LOW']} TOTAL={sum(fixable.values())}")
+              for item in crit_high:
+                  print(f"    [{item[0]}] {item[1]} {item[2]}@{item[3]} -> {item[4]}")
+          PYEOF
+
+          echo "=== Trivy Fixable Gate (CRITICAL/HIGH): ${DB_IMAGE} ==="
+          docker run --rm -v "${SCAN_DIR}:/scan:ro" -v "${CACHE_DIR}:/root/.cache/trivy" ghcr.io/aquasecurity/trivy:latest image \
+            --scanners vuln --ignore-unfixed --severity CRITICAL,HIGH --exit-code 1 --format table --input /scan/swm-db.tar
+
+          echo "=== Trivy Fixable Gate (CRITICAL): ${APP_IMAGE} ==="
+          docker run --rm -v "${SCAN_DIR}:/scan:ro" -v "${CACHE_DIR}:/root/.cache/trivy" ghcr.io/aquasecurity/trivy:latest image \
+            --scanners vuln --ignore-unfixed --severity CRITICAL --exit-code 1 --format table --input /scan/swm-app.tar
+
+          rm -rf "${SCAN_DIR}"
+
+      - name: Push verified NS8 images to GHCR
+        if: github.event_name == 'push'
+        env:
+          BUILT_IMAGES: ${{ steps.build_images.outputs.images }}
+        run: |
+          if command -v podman >/dev/null 2>&1; then
+            ENGINE="podman"
+          else
+            ENGINE="docker"
+          fi
+          for img in ${BUILT_IMAGES}; do
+            echo "==> Pushing ${img}"
+            "${ENGINE}" push "${img}"
+          done
 
       - name: Download Linux .deb & .rpm packages for GitHub Release
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')

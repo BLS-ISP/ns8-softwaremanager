@@ -76,7 +76,20 @@ def test_ns8_rules_4_5_6_pod_binding_pull_missing_and_pg_isready() -> None:
 
     cfile_txt = CONTAINERFILE.read_text(encoding="utf-8")
     assert "org.nethserver.images" in cfile_txt
-    assert "postgres:16-alpine" in cfile_txt
+    assert "softwaremanager-db" in cfile_txt
+    assert "softwaremanager-app" in cfile_txt
+
+    # Hardened Containerfile.db replaces Go-based gosu with Alpine native C su-exec
+    db_cfile_txt = (REPO_ROOT / "Containerfile.db").read_text(encoding="utf-8")
+    assert "postgres:16-alpine" in db_cfile_txt
+    assert "su-exec" in db_cfile_txt
+    assert "rm -f /usr/local/bin/gosu" in db_cfile_txt
+
+    # Hardened Containerfile.app uses Debian 13 (Trixie) and removes pip/ensurepip from runtime
+    app_cfile_txt = (REPO_ROOT / "Containerfile.app").read_text(encoding="utf-8")
+    assert "python:3.12-slim-trixie" in app_cfile_txt
+    assert "apt-get upgrade -y" in app_cfile_txt
+    assert "/usr/local/lib/python3.12/ensurepip" in app_cfile_txt
 
     pull_hook = IMAGEROOT_DIR / "update-module.d" / "20pull_images"
     assert pull_hook.is_file()
@@ -249,3 +262,67 @@ def test_ns8_rule_9_ldapproxy_contract_and_mock_action_execution(
     assert cfg2["domain_name"] == "swm.bls-isp.net"
     assert cfg2["ldap_domain"] == "ad.bls-isp.net"
     assert os.path.isfile(env_file)
+
+
+def test_ns8_rule_10_update_module_migrates_legacy_postgres_image(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Rule 10: update-module.d/20pull_images migrates legacy postgres:16-alpine to SOFTWAREMANAGER_DB_IMAGE."""
+    import runpy
+    import subprocess
+    import sys
+    from types import ModuleType
+
+    state_env: dict[str, str] = {
+        "POSTGRES_IMAGE": "docker.io/library/postgres:16-alpine",
+        "SWM_APP_IMAGE": "ghcr.io/bls-isp/softwaremanager-app:1.2.1",
+        "DOMAIN_NAME": "swm.bls-isp.net",
+    }
+    dumped = {"called": False}
+
+    (tmp_path / "agent.env").write_text(
+        "SOFTWAREMANAGER_DB_IMAGE=ghcr.io/bls-isp/softwaremanager-db:1.2.2\n"
+        "SOFTWAREMANAGER_APP_IMAGE=ghcr.io/bls-isp/softwaremanager-app:1.2.2\n",
+        encoding="utf-8",
+    )
+
+    fake_agent = ModuleType("agent")
+    fake_agent.set_env = lambda k, v: state_env.__setitem__(str(k), str(v))  # type: ignore[attr-defined]
+    fake_agent.dump_env = lambda: dumped.__setitem__("called", True)  # type: ignore[attr-defined]
+    fake_agent.read_envfile = lambda p: dict(  # type: ignore[attr-defined]
+        line.split("=", 1)
+        for line in Path(p).read_text(encoding="utf-8").splitlines()
+        if "=" in line
+    )
+
+    recorded_cmds: list[list[str]] = []
+
+    def fake_run(cmd, **_kw):
+        recorded_cmds.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setitem(sys.modules, "agent", fake_agent)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("POSTGRES_IMAGE", "docker.io/library/postgres:16-alpine")
+    monkeypatch.setenv("SWM_APP_IMAGE", "ghcr.io/bls-isp/softwaremanager-app:1.2.1")
+    monkeypatch.setenv("DOMAIN_NAME", "swm.bls-isp.net")
+    monkeypatch.delenv("SOFTWAREMANAGER_DB_IMAGE", raising=False)
+    monkeypatch.delenv("SOFTWAREMANAGER_APP_IMAGE", raising=False)
+
+    runpy.run_path(str(IMAGEROOT_DIR / "update-module.d" / "20pull_images"))
+
+    assert dumped["called"] is True
+    assert state_env["POSTGRES_IMAGE"] == "ghcr.io/bls-isp/softwaremanager-db:1.2.2"
+    assert state_env["SWM_APP_IMAGE"] == "ghcr.io/bls-isp/softwaremanager-app:1.2.2"
+    assert ["podman", "pull", "ghcr.io/bls-isp/softwaremanager-db:1.2.2"] in recorded_cmds
+    assert ["podman", "pull", "ghcr.io/bls-isp/softwaremanager-app:1.2.2"] in recorded_cmds
+    assert ["systemctl", "--user", "daemon-reload"] in recorded_cmds
+    assert [
+        "systemctl",
+        "--user",
+        "restart",
+        "swm.service",
+        "swm-db.service",
+        "swm-app.service",
+    ] in recorded_cmds

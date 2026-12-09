@@ -1,6 +1,6 @@
 # NS8-SoftwareManager
 
-**NS8-SoftwareManager** (`v1.2.1`) is a native, centralized **Endpoint, Operating System Patch, and Self-Service Software Management module for NethServer 8 (NS8)** built to manage **Windows**, **Linux**, and **macOS (Apple Silicon `arm64` & Intel `x86_64` Universal)** workstations and headless servers from one web console.
+**NS8-SoftwareManager** (`v1.2.2`) is a native, centralized **Endpoint, Operating System Patch, and Self-Service Software Management module for NethServer 8 (NS8)** built to manage **Windows**, **Linux**, and **macOS (Apple Silicon `arm64` & Intel `x86_64` Universal)** workstations and headless servers from one web console.
 
 Inspired by *Microsoft Endpoint Configuration Manager (MECM) + Software Center* and *Intune Company Portal*, it pairs a real-time administrative console with a single-binary, tamper-hardened **NS8 Software Center** on desktop endpoints — enabling standard users to install or update approved applications **without local administrator privileges**, while giving IT teams full control over OS patching, maintenance windows, kiosk restrictions, and remote fleet actions.
 
@@ -50,7 +50,8 @@ Inspired by *Microsoft Endpoint Configuration Manager (MECM) + Software Center* 
 ```text
 NS8-SoftwareManager/
 ├── Containerfile                  # Rootless NS8 module image (imageroot + Cockpit UI)
-├── Containerfile.app              # Multi-stage app image (FastAPI + Admin SPA + Win/Linux/macOS Universal binaries)
+├── Containerfile.app              # Multi-stage Debian 13 (Trixie) app image (FastAPI + Admin SPA + client binaries)
+├── Containerfile.db               # Hardened PostgreSQL 16 Alpine database image (native C su-exec, zero Go runtime)
 ├── build-images.sh                # Dynamic Podman build & GHCR push script
 ├── CONTRACT.md                    # Canonical REST, WebSocket, Local IPC & Ed25519 cryptographic specification
 ├── REQUIREMENTS.md                # Product concept, requirements & implementation status (German)
