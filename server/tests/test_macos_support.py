@@ -632,7 +632,7 @@ async def test_macos_artifacts_plists_and_darwin_bootstrap_scripts(
         encoding="utf-8"
     )
     assert "\r" not in ci_yml
-    assert "macos-latest" in ci_yml
+    assert re.search(r"os:\s*macos-", ci_yml)
     assert "agents-macos-universal" in ci_yml
     assert "aarch64-apple-darwin" in ci_yml
     assert "x86_64-apple-darwin" in ci_yml
