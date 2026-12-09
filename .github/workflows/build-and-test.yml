@@ -101,7 +101,7 @@ jobs:
           - os: windows-latest
             platform: windows
             artifact_name: agents-windows-amd64
-          - os: macos-latest
+          - os: macos-15-intel
             platform: macos
             artifact_name: agents-macos-universal
     runs-on: ${{ matrix.os }}
