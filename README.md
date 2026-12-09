@@ -1,6 +1,6 @@
 # NS8-SoftwareManager
 
-**NS8-SoftwareManager** (`v1.2.0`) is a native, centralized **Endpoint, Operating System Patch, and Self-Service Software Management module for NethServer 8 (NS8)** built to manage **Windows**, **Linux**, and **macOS (Apple Silicon `arm64` & Intel `x86_64` Universal)** workstations and headless servers from one web console.
+**NS8-SoftwareManager** (`v1.2.1`) is a native, centralized **Endpoint, Operating System Patch, and Self-Service Software Management module for NethServer 8 (NS8)** built to manage **Windows**, **Linux**, and **macOS (Apple Silicon `arm64` & Intel `x86_64` Universal)** workstations and headless servers from one web console.
 
 Inspired by *Microsoft Endpoint Configuration Manager (MECM) + Software Center* and *Intune Company Portal*, it pairs a real-time administrative console with a single-binary, tamper-hardened **NS8 Software Center** on desktop endpoints — enabling standard users to install or update approved applications **without local administrator privileges**, while giving IT teams full control over OS patching, maintenance windows, kiosk restrictions, and remote fleet actions.
 
@@ -107,11 +107,11 @@ Add the `BLS-ISP` repository in **NS8 Cluster-Admin -> Settings -> Software repo
 Run as `root` on the NS8 leader node (note that NS8 module tags use strict SemVer without a `v` prefix):
 
 ```bash
-# Fresh installation (release 1.2.0):
-add-module ghcr.io/bls-isp/softwaremanager:1.2.0 1
+# Fresh installation (release 1.2.1):
+add-module ghcr.io/bls-isp/softwaremanager:1.2.1 1
 
 # In-place update of an existing instance (e.g. softwaremanager1):
-api-cli run update-module --data '{"module_url":"ghcr.io/bls-isp/softwaremanager:1.2.0","instances":["softwaremanager1"],"force":true}'
+api-cli run update-module --data '{"module_url":"ghcr.io/bls-isp/softwaremanager:1.2.1","instances":["softwaremanager1"],"force":true}'
 ```
 
 ### Instance Configuration
@@ -159,7 +159,7 @@ curl -fsSL "https://swm.example.com/dl/install.sh?token=<TOKEN>&headless=1&skip_
 | **4. Software Center UI + Rust Workspace** (`Rust 1.85+`) | `npm --prefix agent/crates/swm-center/ui install`<br>`npm --prefix agent/crates/swm-center/ui test -- --run`<br>`npm --prefix agent/crates/swm-center/ui run build` *(must run before Cargo!)*<br>`cargo test --manifest-path agent/Cargo.toml --workspace`<br>`cargo build --release --manifest-path agent/Cargo.toml --workspace` |
 | **5. Container Images** (`Podman`) | `REPOBASE=ghcr.io/bls-isp IMAGETAG=1.2.0 bash ./build-images.sh` |
 
-> **Release Tagging Note:** GitHub Actions strips the leading `v` from `v*` git tags (`v1.2.0` -> GHCR image tag `1.2.0`) for compatibility with `ns8-nethforge` (`createrepo.py`). Always push the annotated git tag (`git push origin v1.2.0`) before pushing `main`.
+> **Release Tagging Note:** Push clean SemVer tags (`1.2.1`, matching `ns8-nethforge` and `NethServer/ns8-apps`; `v*` tags remain supported too). Always push the annotated git tag (`git push origin 1.2.1`) before pushing `main`.
 
 ---
 

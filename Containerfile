@@ -17,7 +17,7 @@ FROM docker.io/library/alpine:3.20 AS imageroot-prep
 COPY imageroot /imageroot
 RUN find /imageroot -name "__pycache__" -type d -exec rm -rf {} + && \
     find /imageroot -name "*.pyc" -delete && \
-    find /imageroot -type f -exec sed -i 's/\r$//' {} + && \
+    find /imageroot -type f ! -name "*.png" ! -name "*.ico" ! -name "*.jpg" -exec sed -i 's/\r$//' {} + && \
     chmod +x /imageroot/actions/*/[0-9]* /imageroot/update-module.d/* /imageroot/bin/*
 
 # ==============================================================================
@@ -32,11 +32,11 @@ COPY --from=ui-builder /ui/dist /ui
 
 LABEL org.opencontainers.image.source="https://github.com/BLS-ISP/ns8-softwaremanager" \
       org.opencontainers.image.title="NS8 SoftwareManager" \
-      org.opencontainers.image.description="Central Endpoint, OS Patch, and Self-Service Software Management for Windows & Linux" \
+      org.opencontainers.image.description="Central Endpoint, OS Patch, and Self-Service Software Management for Windows, Linux & macOS" \
       org.opencontainers.image.vendor="BLS-ISP" \
       org.opencontainers.image.licenses="GPL-3.0-or-later" \
       org.nethserver.name="softwaremanager" \
-      org.nethserver.description="Central Endpoint, OS Patch, and Self-Service Software Management for Windows & Linux" \
+      org.nethserver.description="Central Endpoint, OS Patch, and Self-Service Software Management for Windows, Linux & macOS" \
       org.nethserver.authorizations="traefik@node:routeadm cluster:accountconsumer" \
       org.nethserver.min-core="3.0.0" \
       org.nethserver.tcp-ports-demand="1" \

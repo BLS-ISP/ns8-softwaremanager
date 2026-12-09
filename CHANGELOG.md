@@ -3,6 +3,20 @@
 Alle relevanten Änderungen an **NS8-SoftwareManager** werden in dieser Datei dokumentiert.
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/) und [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.2.1] - 2026-12-09
+
+### Added
+- **Automatisierte GitHub Releases & Cross-Platform Client-Assets (`.github/workflows/build-and-test.yml`):**
+  - Veröffentlicht bei SemVer-Release-Tags (`1.2.1`) automatisch ein offizielles GitHub Release inklusive `CHANGELOG`-Release-Notes, `SHA256SUMS.txt` sowie allen vorkompilierten Client-Paketen (`swm-agent` & `swm-center` für Windows `x86_64`, Linux `x86_64`, `.deb`, `.rpm` und macOS Universal `arm64 + x86_64`).
+- **Mehrsprachige NS8-Katalog-Metadaten & Community-Standards (`ui/public/metadata.json`, `SECURITY.md`, `CONTRIBUTING.md`, `.github/ISSUE_TEMPLATE/`):**
+  - Modul-Beschreibungen in allen fünf Katalog-Sprachen (`en`, `de`, `it`, `fr`, `es`) sowie zusätzliche Standardkategorie `system_administration` für optimale Auffindbarkeit im NS8 Software Center und im offiziellen `NethServer/ns8-apps`-Katalog (`9/9` Qualitäts-Score).
+  - Ergänzt um `SECURITY.md`, `CONTRIBUTING.md` und strukturierte GitHub-Issue-Formulare.
+
+### Fixed
+- **App-Icon in der NethServer-8-Applikationsliste & im App-Drawer (`ui/`):**
+  - Hochauflösendes `256×256` RGBA-Modul-Icon unter `ui/src/assets/module_default_logo.png` und `ui/public/img/module_default_logo.png` hinterlegt sowie Base64-Inlining für Bilder in `ui/vue.config.js` (`maxSize: 0`) deaktiviert, sodass `extract-ui` und `_get_downloaded_logos()` (`img/*logo*png`) das Marken-Icon in allen NS8-Cluster-Admin-Ansichten zuverlässig anzeigen.
+  - Binärdateien (`*.png`, `*.ico`, `*.jpg`) bei der CRLF-Bereinigung in `Containerfile` ausgenommen und macOS in den OCI-/NS8-Image-Labels ergänzt.
+
 ## [1.2.0] - 2026-11-23
 
 ### Added

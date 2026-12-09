@@ -232,7 +232,7 @@ mod tests {
         assert_eq!(default_ipc_address_for_os("macos"), DEFAULT_MACOS_SOCKET);
         assert_eq!(default_ipc_address_for_os("linux"), DEFAULT_UNIX_SOCKET);
         assert_eq!(default_ipc_address_for_os("windows"), DEFAULT_WINDOWS_PIPE);
-        assert_eq!(crate::dto::AGENT_VERSION, "1.2.0");
+        assert_eq!(crate::dto::AGENT_VERSION, env!("CARGO_PKG_VERSION"));
 
         let app_rule: crate::dto::DetectionRule = serde_json::from_str(
             r#"{"type":"app_bundle","path":"/Applications/Firefox.app","bundle_id":"org.mozilla.firefox","min_version":"132.0"}"#,

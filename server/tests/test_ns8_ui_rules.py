@@ -148,3 +148,49 @@ def test_ns8_ui_rule_5_pure_ns8_core_css_no_carbon_override() -> None:
     ).read_text(encoding="utf-8")
     assert ":active=" not in side_menu_content
     assert "current-page" in side_menu_content
+
+
+def test_ns8_ui_rule_6_module_logo_png_and_ns8_apps_metadata() -> None:
+    """UI Rule 6: NS8 core discovers installed app icons via `img/*logo*png` (>= 128x128 PNG), and metadata.json must meet all ns8-apps checks."""
+    import json
+    import struct
+
+    for rel in (
+        Path("src/assets/module_default_logo.png"),
+        Path("public/img/module_default_logo.png"),
+    ):
+        png_path = UI_DIR / rel
+        assert png_path.is_file(), f"Missing {png_path} required for NS8 installed app list icon"
+        raw = png_path.read_bytes()
+        assert raw[:8] == b"\x89PNG\r\n\x1a\n", f"{png_path} is not a valid PNG binary"
+        width, height = struct.unpack(">II", raw[16:24])
+        assert width >= 128 and height >= 128, (
+            f"{png_path} must be at least 128x128 (got {width}x{height})"
+        )
+
+    vue_cfg = (UI_DIR / "vue.config.js").read_text(encoding="utf-8")
+    assert "maxSize: 0" in vue_cfg, "vue.config.js must disable Webpack 5 base64 image inlining"
+
+    about_vue = (UI_DIR / "src" / "views" / "About.vue").read_text(encoding="utf-8")
+    assert "@/assets/module_default_logo.png" in about_vue
+
+    meta = json.loads((UI_DIR / "public" / "metadata.json").read_text(encoding="utf-8"))
+    standard_categories = {
+        "core",
+        "development",
+        "collaboration",
+        "system_administration",
+        "office",
+        "documentation",
+        "database",
+        "storage",
+        "monitoring",
+        "web",
+        "communication",
+        "security",
+        "multimedia",
+    }
+    assert meta["categories"] and all(c in standard_categories for c in meta["categories"])
+    assert len(meta["description"]["en"]) >= 60
+    assert {"en", "de", "it", "fr", "es"}.issubset(set(meta["description"].keys()))
+    assert meta["docs"]["documentation_url"] and meta["docs"]["bug_url"] and meta["docs"]["code_url"]

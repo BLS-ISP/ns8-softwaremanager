@@ -1,0 +1,31 @@
+name: Feature Request
+description: Suggest an enhancement for fleet management, OS patching, software deployment, or client UX
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Feature Area
+      options:
+        - Fleet Management & Remote Controls
+        - OS Patching (Windows WUA / Linux APT & DNF / macOS softwareupdate)
+        - Software Catalog & Custom Package Repository
+        - End-User NS8 Software Center & Desktop Policies
+        - NethServer 8 Integration / Rollout & MDM
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Use Case / Problem to Solve
+      placeholder: "Describe the administrative or end-user workflow you want to simplify..."
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Behavior
+      placeholder: "How should this work across the server, web console, and/or clients?"
+    validations:
+      required: true

@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "NS8-SoftwareManager"
-    APP_VERSION: str = "1.2.0"
+    APP_VERSION: str = "1.2.1"
 
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/swm.db"
     DATA_DIR: Path = Path("./data")

@@ -3,11 +3,15 @@
   "upstream_name": "NS8 SoftwareManager",
   "description": {
     "en": "Central endpoint, OS patch, and self-service Software Center manager for Windows, Linux, and macOS workstations and servers",
-    "de": "Zentrales Endpoint-, Betriebssystem-Patch- und Self-Service-Software-Center-Management für Windows-, Linux- und macOS-Systeme"
+    "de": "Zentrales Endpoint-, Betriebssystem-Patch- und Self-Service-Software-Center-Management für Windows-, Linux- und macOS-Systeme",
+    "it": "Gestione centralizzata di endpoint, patch di sistema operativo e Software Center self-service per workstation e server Windows, Linux e macOS",
+    "fr": "Gestion centralisée des postes, correctifs système et Software Center libre-service pour postes de travail et serveurs Windows, Linux et macOS",
+    "es": "Gestión centralizada de endpoints, parches de sistema operativo y Software Center de autoservicio para estaciones y servidores Windows, Linux y macOS"
   },
   "categories": [
     "security",
-    "monitoring"
+    "monitoring",
+    "system_administration"
   ],
   "authors": [
     {

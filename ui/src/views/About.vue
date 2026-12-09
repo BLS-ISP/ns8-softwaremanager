@@ -29,7 +29,14 @@
           <div v-else-if="app">
             <div class="logo-and-name">
               <div class="app-logo">
-                <img src="assets/module_default_logo.svg" :alt="app.name" />
+                <img
+                  :src="
+                    app.logo
+                      ? app.logo
+                      : require('@/assets/module_default_logo.png')
+                  "
+                  :alt="app.name + ' logo'"
+                />
               </div>
               <h3>{{ app.name }}</h3>
             </div>
@@ -44,7 +51,7 @@
                 v-if="loading.version"
                 class="version-skeleton"
               />
-              <span v-else>{{ version || "1.2.0" }}</span>
+              <span v-else>{{ version || "1.2.1" }}</span>
             </section>
 
             <section v-if="app.categories && app.categories.length">
