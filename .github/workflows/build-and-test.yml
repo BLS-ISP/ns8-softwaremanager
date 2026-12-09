@@ -284,7 +284,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
         run: |
-          SEMVER_TAG="${TAG_NAME#v}"
+          export SEMVER_TAG="${TAG_NAME#v}"
           mkdir -p release-assets
           cp prebuilt-agents/windows/swm-agent.exe release-assets/swm-agent-windows-amd64.exe
           cp prebuilt-agents/windows/swm-center.exe release-assets/swm-center-windows-amd64.exe
